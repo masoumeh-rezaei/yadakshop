@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useMyTasks } from '@/hooks/use-my-tasks';
 import type { DriverTask, TaskMapPayload } from '@/types/task';
 import { formatTaskTimestamp, taskElapsed } from '@/utils/task-time';
@@ -136,10 +136,12 @@ export function DriverTasks({ token, userId, currentLocation, onLocateMe, locati
         const busy = pending.has(task.id);
         const eventTime = done ? task.completedAt || task.updatedAt : task.assignedAt;
         return <View key={task.id} style={[styles.task, selectedId === task.id && !done && styles.taskSelected]}>
+          <Pressable disabled={done} accessible={!done} accessibilityRole="button" accessibilityLabel={`نمایش ${task.placeName} روی نقشه`}
+            onPress={() => selectTask(task.id, true)} style={({ pressed }) => [styles.taskHitArea, pressed && styles.taskPressed]} />
           <View style={styles.taskRow}>
             <TouchableOpacity style={styles.complete} accessibilityRole="checkbox" accessibilityLabel={`انجام وظیفه ${task.placeName}`} accessibilityState={{ checked: done, disabled: busy || done }} disabled={busy || done}
               onPress={() => { setConfirmAttempted(false); setConfirming(task); }}>{busy ? <ActivityIndicator size="small" color="#0f9475" /> : <Text style={[styles.checkbox, done && styles.checked]}>{done ? '✓' : '○'}</Text>}</TouchableOpacity>
-            <TouchableOpacity disabled={done} style={styles.destination} onPress={() => selectTask(task.id, true)} accessibilityLabel={`نمایش ${task.placeName} روی نقشه`}><Text style={styles.taskTitle}>{task.placeName}</Text><Text style={styles.taskStatus}>{done ? 'انجام‌شده' : 'نمایش نزدیک مقصد روی نقشه ←'}</Text></TouchableOpacity>
+            <View style={styles.destination}><Text style={styles.taskTitle}>{task.placeName}</Text><Text style={styles.taskStatus}>{done ? 'انجام‌شده' : 'لمس کارت برای نمایش مقصد روی نقشه'}</Text></View>
             <View style={styles.building}><Text style={styles.buildingText}>▥</Text></View>
           </View>
           {!!task.description && <View style={styles.instructions}><Text style={styles.instructionsLabel}>توضیحات وظیفه</Text><Text style={styles.instructionsText}>{task.description}</Text></View>}
@@ -177,11 +179,12 @@ const styles = StyleSheet.create({
   filters: { flexDirection: 'row', borderRadius: 12, padding: 4, backgroundColor: '#eaf0ec', gap: 5, marginBottom: 13 }, filter: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 9 },
   filterActive: { backgroundColor: '#fff' }, filterText: { color: '#94a3b8', fontSize: 12 }, filterTextActive: { color: '#0f9475', fontWeight: '700' },
   task: { padding: 14, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e5ece7', borderRadius: 15, marginBottom: 10 }, taskSelected: { borderColor: '#58c5a2', backgroundColor: '#f0fcf6' },
-  taskRow: { flexDirection: 'row', alignItems: 'center', gap: 11 }, complete: { width: 34, height: 40, alignItems: 'center', justifyContent: 'center' }, checkbox: { color: '#a3b6af', fontSize: 29 }, checked: { color: '#0f9475' },
-  destination: { flex: 1, gap: 7 }, taskTitle: { color: '#33473f', fontSize: 15, fontWeight: '700', textAlign: 'right' }, taskStatus: { color: '#879b91', fontSize: 11, textAlign: 'right' },
-  building: { width: 42, height: 42, borderRadius: 12, backgroundColor: '#f0ebff', alignItems: 'center', justifyContent: 'center' }, buildingText: { fontSize: 29, color: '#7c3aed' },
-  instructions: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#e5ece7', gap: 6 }, instructionsLabel: { color: '#0f766e', fontSize: 11, fontWeight: '700', textAlign: 'right' }, instructionsText: { color: '#475569', fontSize: 13, lineHeight: 23, textAlign: 'right', writingDirection: 'rtl' },
-  taskTimes: { borderTopWidth: 1, borderTopColor: '#edf2ef', marginTop: 13, paddingTop: 11, gap: 7 }, exactTime: { color: '#84958f', textAlign: 'right', fontSize: 10, lineHeight: 19 }, elapsed: { color: '#a77d3c', textAlign: 'right', fontSize: 11, lineHeight: 20 },
+  taskHitArea: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 14 }, taskPressed: { backgroundColor: '#e4f6ee' },
+  taskRow: { pointerEvents: 'box-none', flexDirection: 'row', alignItems: 'center', gap: 11 }, complete: { width: 34, height: 40, alignItems: 'center', justifyContent: 'center' }, checkbox: { color: '#a3b6af', fontSize: 29 }, checked: { color: '#0f9475' },
+  destination: { pointerEvents: 'none', flex: 1, gap: 7 }, taskTitle: { color: '#33473f', fontSize: 15, fontWeight: '700', textAlign: 'right' }, taskStatus: { color: '#879b91', fontSize: 11, textAlign: 'right' },
+  building: { pointerEvents: 'none', width: 42, height: 42, borderRadius: 12, backgroundColor: '#f0ebff', alignItems: 'center', justifyContent: 'center' }, buildingText: { fontSize: 29, color: '#7c3aed' },
+  instructions: { pointerEvents: 'none', marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#e5ece7', gap: 6 }, instructionsLabel: { color: '#0f766e', fontSize: 11, fontWeight: '700', textAlign: 'right' }, instructionsText: { color: '#475569', fontSize: 13, lineHeight: 23, textAlign: 'right', writingDirection: 'rtl' },
+  taskTimes: { pointerEvents: 'none', borderTopWidth: 1, borderTopColor: '#edf2ef', marginTop: 13, paddingTop: 11, gap: 7 }, exactTime: { color: '#84958f', textAlign: 'right', fontSize: 10, lineHeight: 19 }, elapsed: { color: '#a77d3c', textAlign: 'right', fontSize: 11, lineHeight: 20 },
   empty: { paddingVertical: 25, paddingHorizontal: 15, alignItems: 'center', gap: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: '#dbe5df', borderRadius: 14, backgroundColor: '#ffffffaa' }, emptyIcon: { color: '#0f9475', fontSize: 30 }, emptyTitle: { color: '#64748b', fontWeight: '700', textAlign: 'center' }, emptyText: { color: '#94a3b8', fontSize: 11, lineHeight: 22, textAlign: 'center' },
   error: { padding: 13, borderRadius: 11, backgroundColor: '#fff1f2', marginBottom: 12, gap: 10 }, errorText: { color: '#b91c1c', fontSize: 12, lineHeight: 21, textAlign: 'right' }, retry: { color: '#0f9475', fontSize: 12, textAlign: 'right', fontWeight: '700' },
 });

@@ -19,7 +19,12 @@ The map uses the panel's bundled Leaflet page in `react-native-webview` on nativ
 devices and an iframe on web. No Google Maps API key is needed. It receives only
 the task-map payload, never a bearer token. New native binaries must include the
 WebView dependency; the existing APK does not update when backend code deploys.
-Selecting a pending task focuses its destination at zoom 19. The map shows a
+Touching anywhere on a pending task card (including its icon, instructions,
+timestamps and padding) selects and focuses the destination at zoom 19. The
+completion checkbox is a separate sibling control: it opens only the existing
+confirmation dialog, without moving the map. Scrolling cancels a card press.
+Completed cards retain their existing non-interactive destination behavior.
+The map shows a
 labelled own-location pin when foreground location permission is granted, with
 a separate locate-me button. Destination popups support Neshan links, sharing,
 and local per-account saved destinations. Saved locations persist after task
