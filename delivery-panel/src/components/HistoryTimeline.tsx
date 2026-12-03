@@ -1,8 +1,12 @@
 import { CalendarDays, Check, Clock3, History, LoaderCircle, RotateCcw, X } from 'lucide-react';
-import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useId, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import { scrollToMapSection } from '../utils/mapMotion';
 import type { HistoryDay } from '../types';
-import { FULL_DAY, formatHistoryDay, formatHistoryTime, historyDayDate, nearestHistoryHandle, resizeHistoryRange, type TimeRange } from '../utils/historyTime';
+import { FULL_DAY, formatHistoryDay, formatHistoryTime, historyDayDate, nearestHistoryHandle, resizeHistoryRange, translateHistoryRange, type TimeRange } from '../utils/historyTime';
+
+type RangeDrag = { pointerId: number; left: number; width: number } & (
+  { kind: 'move'; origin: TimeRange; minute: number } | { kind: 'resize'; handle: 0 | 1; offset: number }
+);
 
 interface Props {
   driverName: string;
@@ -34,12 +38,14 @@ const formatMonthYear = (date: Date) => {
 export function HistoryTimeline(props: Props) {
   const { days, selectedDay, range, rangeActive, loading, dayLoading, error, dayError } = props;
   const panelRef = useRef<HTMLElement>(null);
+  const rangeRef = useRef<HTMLDivElement>(null);
+  const rangeHintId = useId();
   const startInput = useRef<HTMLInputElement>(null);
   const endInput = useRef<HTMLInputElement>(null);
   const latestRange = useRef(range);
   const onCommit = useRef(props.onRangeCommit);
   const interaction = useRef({ pointer: false, keyboard: false, dirty: false, timer: 0 });
-  const drag = useRef<{ pointerId: number; handle: 0 | 1; left: number; width: number; offset: number } | null>(null);
+  const drag = useRef<RangeDrag | null>(null);
   latestRange.current = range;
   onCommit.current = props.onRangeCommit;
   const cancelCommit = () => window.clearTimeout(interaction.current.timer);
@@ -63,7 +69,9 @@ export function HistoryTimeline(props: Props) {
   };
   const finishPointer = (event: PointerEvent<HTMLDivElement>) => {
     if (drag.current?.pointerId !== event.pointerId) return;
+    if (event.type === 'pointerup') movePointer(event);
     drag.current = null;
+    delete event.currentTarget.dataset.dragging;
     interaction.current.pointer = false;
     commitRange();
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
@@ -76,23 +84,40 @@ export function HistoryTimeline(props: Props) {
     const width = bounds.width - 22;
     if (width <= 0) return;
     const minute = ((event.clientX - left) / width) * FULL_DAY[1];
-    const handle = nearestHistoryHandle(latestRange.current, minute);
+    const handle = event.target === startInput.current ? 0 : event.target === endInput.current ? 1
+      : nearestHistoryHandle(latestRange.current, minute);
     event.preventDefault();
     cancelCommit();
     interaction.current.pointer = true;
     interaction.current.keyboard = false;
-    (handle === 0 ? startInput : endInput).current?.focus({ preventScroll: true });
-    const onThumb = Math.abs(minute - latestRange.current[handle]) * width / FULL_DAY[1] <= 11;
-    const offset = onThumb ? minute - latestRange.current[handle] : 0;
-    drag.current = { pointerId: event.pointerId, handle, left, width, offset };
+    const onThumb = event.target === startInput.current || event.target === endInput.current
+      || Math.abs(minute - latestRange.current[handle]) * width / FULL_DAY[1] <= 11;
+    if (onThumb) {
+      (handle === 0 ? startInput : endInput).current?.focus({ preventScroll: true });
+      drag.current = { pointerId: event.pointerId, kind: 'resize', handle, left, width, offset: minute - latestRange.current[handle] };
+    } else {
+      event.currentTarget.focus({ preventScroll: true });
+      drag.current = { pointerId: event.pointerId, kind: 'move', origin: [...latestRange.current], minute, left, width };
+    }
+    event.currentTarget.dataset.dragging = drag.current.kind;
     event.currentTarget.setPointerCapture(event.pointerId);
-    previewRange(resizeHistoryRange(latestRange.current, handle, minute - offset));
   };
   const movePointer = (event: PointerEvent<HTMLDivElement>) => {
     const current = drag.current;
     if (!current || current.pointerId !== event.pointerId) return;
-    const minute = ((event.clientX - current.left) / current.width) * FULL_DAY[1] - current.offset;
-    previewRange(resizeHistoryRange(latestRange.current, current.handle, minute));
+    const minute = ((event.clientX - current.left) / current.width) * FULL_DAY[1];
+    previewRange(current.kind === 'move'
+      ? translateHistoryRange(current.origin, minute - current.minute)
+      : resizeHistoryRange(latestRange.current, current.handle, minute - current.offset));
+  };
+  const moveRangeWithKeyboard = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget || dayLoading || dayError || interaction.current.pointer) return;
+    const step = event.shiftKey ? 10 : 1;
+    const delta = ({ ArrowLeft: -step, ArrowDown: -step, ArrowRight: step, ArrowUp: step,
+      PageDown: -60, PageUp: 60, Home: -latestRange.current[0], End: FULL_DAY[1] - latestRange.current[1] } as Record<string, number>)[event.key];
+    if (delta === undefined) return;
+    event.preventDefault(); cancelCommit(); interaction.current.keyboard = true;
+    previewRange(translateHistoryRange(latestRange.current, delta));
   };
   const inputEvents = {
     onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
@@ -111,12 +136,19 @@ export function HistoryTimeline(props: Props) {
   };
   useEffect(() => {
     const current = interaction.current;
-    current.pointer = false;
-    current.keyboard = false;
-    current.dirty = false;
-    drag.current = null;
-    return () => window.clearTimeout(current.timer);
-  }, [selectedDay, dayLoading]);
+    const reset = () => {
+      window.clearTimeout(current.timer);
+      const pointer = drag.current?.pointerId;
+      current.pointer = false; current.keyboard = false; current.dirty = false; drag.current = null;
+      const element = rangeRef.current;
+      if (element) {
+        delete element.dataset.dragging;
+        if (pointer !== undefined && element.hasPointerCapture(pointer)) element.releasePointerCapture(pointer);
+      }
+    };
+    reset();
+    return reset;
+  }, [selectedDay, dayLoading, dayError]);
   useEffect(() => {
     scrollToMapSection(panelRef.current);
   }, [props.driverName, selectedDay]);
@@ -161,7 +193,11 @@ export function HistoryTimeline(props: Props) {
           <div><CalendarDays size={16} /><b>{formatHistoryDay(selectedDay)}</b></div>
           <span className="history-range-value"><span>از</span> <b dir="ltr">{formatHistoryTime(range[0])}</b> <span>تا</span> <b dir="ltr">{formatHistoryTime(range[1])}</b></span>
         </div>
-        <div className={`history-range ${disabled ? 'disabled' : ''}`} dir="ltr"
+        <div ref={rangeRef} className={`history-range ${disabled ? 'disabled' : ''}`} dir="ltr"
+          role="group" tabIndex={disabled ? -1 : 0} aria-disabled={disabled} aria-label="جابه‌جایی بازهٔ زمانی تاریخچه" aria-describedby={rangeHintId}
+          onKeyDown={moveRangeWithKeyboard}
+          onKeyUp={(event) => { if (event.target === event.currentTarget) inputEvents.onKeyUp(); }}
+          onBlur={(event) => { if (event.target === event.currentTarget) inputEvents.onBlur(); }}
           onPointerDown={startPointer} onPointerMove={movePointer}
           onPointerUp={finishPointer} onPointerCancel={finishPointer} onLostPointerCapture={finishPointer}>
           <div className="history-range-rail" aria-hidden="true">
@@ -180,6 +216,7 @@ export function HistoryTimeline(props: Props) {
         <div className="history-range-ticks" dir="ltr">
           {[0, 360, 720, 1080, 1440].map((minute) => <span key={minute}>{formatHistoryTime(minute)}</span>)}
         </div>
+        <p id={rangeHintId} className="history-range-hint">خط را برای جابه‌جایی کل بازه بکشید؛ دستگیره‌ها ابتدا و انتهای بازه را تغییر می‌دهند.</p>
         <div className="history-range-footer">
           {dayLoading ? <span role="status"><LoaderCircle className="animate-spin" size={14} /> در حال دریافت موقعیت‌های این روز…</span>
             : dayError ? <span role="alert" className="history-range-error">{dayError} <button type="button" onClick={() => props.onSelectDay(selectedDay)}>تلاش مجدد</button></span>

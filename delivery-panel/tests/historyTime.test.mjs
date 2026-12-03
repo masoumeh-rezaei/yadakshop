@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { filterHistoryRange, FULL_DAY, formatHistoryDay, formatHistoryTime, historyDayKey, nearestHistoryHandle, rangeTimestamp, resizeHistoryRange } from '../src/utils/historyTime.ts';
+import { filterHistoryRange, FULL_DAY, formatHistoryDay, formatHistoryTime, historyDayKey, nearestHistoryHandle, rangeTimestamp, resizeHistoryRange, translateHistoryRange } from '../src/utils/historyTime.ts';
 import { buildTimelineSegments, prepareRouteHistory } from '../src/utils/routeHistory.ts';
 
 test('Tehran midnight groups records independently of the browser timezone', () => {
@@ -47,11 +47,38 @@ test('whole-day boundaries include historical short and long Tehran days', () =>
   assert.equal(rangeTimestamp('2021-09-21', 1440) - rangeTimestamp('2021-09-21', 0), 25 * 3_600_000);
 });
 
-test('track gestures choose the nearest handle inside and outside the selection', () => {
+test('thumb hit testing can choose the nearest endpoint inside and outside the selection', () => {
   for (const minute of [0, 300, 600, 720]) assert.equal(nearestHistoryHandle([600, 840], minute), 0);
   for (const minute of [721, 800, 1000, 1440]) assert.equal(nearestHistoryHandle([600, 840], minute), 1);
   assert.equal(nearestHistoryHandle(FULL_DAY, 360), 0);
   assert.equal(nearestHistoryHandle(FULL_DAY, 1080), 1);
+});
+
+test('moving a range preserves its duration and clamps the pair at both day boundaries', () => {
+  const original = [600, 840];
+  assert.deepEqual(translateHistoryRange(original, 120), [720, 960]);
+  assert.deepEqual(translateHistoryRange(original, -120), [480, 720]);
+  assert.deepEqual(translateHistoryRange(original, -900), [0, 240]);
+  assert.deepEqual(translateHistoryRange(original, 900), [1200, 1440]);
+  assert.deepEqual(translateHistoryRange(original, 12.6), [613, 853]);
+  assert.deepEqual(translateHistoryRange(original, NaN), original);
+  assert.deepEqual(translateHistoryRange(original, Infinity), original);
+  assert.deepEqual(original, [600, 840]);
+});
+
+test('translation preserves narrow and full-day ranges, with no accumulated rounding or boundary drift', () => {
+  for (const range of [[0, 1440], [0, 1], [1439, 1440], [719, 720], [210, 900]]) {
+    for (const delta of [-2000, -800.7, -1, 0, 0.6, 1, 800.2, 2000]) {
+      const next = translateHistoryRange(range, delta);
+      assert.equal(next[1] - next[0], range[1] - range[0]);
+      assert.ok(next[0] >= 0 && next[1] <= 1440);
+      assert.ok(Number.isInteger(next[0]) && Number.isInteger(next[1]));
+    }
+  }
+  const origin = [600, 840];
+  assert.deepEqual(translateHistoryRange(origin, 1000), [1200, 1440]);
+  assert.deepEqual(translateHistoryRange(origin, 15), [615, 855]);
+  assert.deepEqual(translateHistoryRange(origin, 0), origin);
 });
 
 test('resizing one handle preserves the other and clamps to day bounds without crossing', () => {

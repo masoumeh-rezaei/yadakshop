@@ -13,6 +13,13 @@ export function resizeHistoryRange(range: TimeRange, handle: 0 | 1, minute: numb
     : [range[0], Math.max(value, range[0] + 1)];
 }
 
+/** Move from the gesture's original range, clamping the pair without changing its duration. */
+export function translateHistoryRange(range: TimeRange, deltaMinutes: number): TimeRange {
+  if (!Number.isFinite(deltaMinutes)) return [...range];
+  const delta = Math.max(FULL_DAY[0] - range[0], Math.min(FULL_DAY[1] - range[1], Math.round(deltaMinutes)));
+  return [range[0] + delta, range[1] + delta];
+}
+
 const dayFormatter = new Intl.DateTimeFormat('en-CA', {
   timeZone: HISTORY_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
 });
