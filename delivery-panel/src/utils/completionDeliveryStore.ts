@@ -1,7 +1,7 @@
 import { deliverCompletionOnce, readDeliveryLedger, updateDeliveryLedger, type AlertDelivery } from './completionDelivery';
 
 let opening: Promise<IDBDatabase | null> | null = null;
-function openStore() {
+export function openCompletionStore() {
   if (opening) return opening;
   opening = new Promise<IDBDatabase | null>(resolve => {
     let settled = false;
@@ -11,8 +11,10 @@ function openStore() {
     };
     const timer = window.setTimeout(() => finish(null), 2000);
     try {
-      const request = indexedDB.open('delivery-completion-alerts', 1);
-      request.onupgradeneeded = () => { request.result.createObjectStore('deliveries'); };
+      const request = indexedDB.open('delivery-completion-alerts', 2);
+      request.onupgradeneeded = () => {
+        for (const name of ['deliveries', 'settings']) if (!request.result.objectStoreNames.contains(name)) request.result.createObjectStore(name);
+      };
       request.onerror = () => finish(null);
       request.onblocked = () => finish(null);
       request.onsuccess = () => {
@@ -20,7 +22,7 @@ function openStore() {
         finish(request.result);
       };
     } catch { finish(null); }
-  });
+  }).then(database => { if (!database) opening = null; return database; });
   return opening;
 }
 
@@ -28,7 +30,7 @@ function openStore() {
 export async function deliverCompletionAcrossTabs(scope: string, key: string, deliver: (remaining: AlertDelivery) => AlertDelivery) {
   let storage: Storage | null = null;
   try { storage = localStorage; } catch {}
-  const database = await openStore();
+  const database = await openCompletionStore();
   let actionStarted = false;
   let delivered = { sound: false, desktop: false };
   if (database) try {
@@ -61,4 +63,23 @@ export async function deliverCompletionAcrossTabs(scope: string, key: string, de
   const withLock = typeof navigator.locks?.request === 'function'
     ? (name: string, action: () => AlertDelivery) => navigator.locks.request(name, action) : undefined;
   return deliverCompletionOnce(scope, key, deliver, storage, withLock);
+}
+
+export interface BrowserPushSettings { adminId: number | null; enabled: boolean; sound: boolean }
+export async function browserPushSettings(update?: (previous: BrowserPushSettings | null) => BrowserPushSettings): Promise<BrowserPushSettings | null> {
+  const database = await openCompletionStore();
+  if (!database) throw new Error('ذخیرهٔ تنظیمات اعلان مرورگر در دسترس نیست.');
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction('settings', update ? 'readwrite' : 'readonly');
+    const store = transaction.objectStore('settings');
+    const request = store.get('browser');
+    let result: BrowserPushSettings | null = null;
+    request.onsuccess = () => {
+      const value = request.result;
+      result = value && (value.adminId === null || Number.isSafeInteger(value.adminId)) && typeof value.enabled === 'boolean' && typeof value.sound === 'boolean' ? value : null;
+      if (update) { result = update(result); store.put(result, 'browser'); }
+    };
+    transaction.oncomplete = () => resolve(result);
+    transaction.onerror = transaction.onabort = () => reject(new Error('ذخیرهٔ تنظیمات اعلان مرورگر انجام نشد.'));
+  });
 }

@@ -27,7 +27,7 @@ test('MariaDB: legacy adoption, pending DDL, repeat deploy, checksum and partial
     const [before] = await db.query('SELECT * FROM saved_places ORDER BY id');
     const legacy = await migrate(db, files, { planOnly: true });
     assert.deepEqual(legacy.baseline, ['001_create_saved_places.sql', '002_create_driver_tasks.sql']);
-    assert.deepEqual(legacy.pending, ['003_add_task_description.sql', '004_create_push_notifications.sql']);
+    assert.deepEqual(legacy.pending, ['003_add_task_description.sql', '004_create_push_notifications.sql', '005_create_admin_web_push.sql']);
     await migrate(db, files);
     assert.deepEqual((await db.query('SELECT * FROM saved_places ORDER BY id'))[0], before);
     const repeat = await migrate(db, files);
@@ -35,7 +35,7 @@ test('MariaDB: legacy adoption, pending DDL, repeat deploy, checksum and partial
     assert.equal(repeat.applied.length, files.length);
     const drifted = files.map((file, i) => i ? file : { ...file, checksum: '0'.repeat(64) });
     await assert.rejects(migrate(db, drifted), /changed or removed/);
-    const failure = { filename: '005_partial_failure.sql', checksum: 'f'.repeat(64),
+    const failure = { filename: '006_partial_failure.sql', checksum: 'f'.repeat(64),
       sql: 'CREATE TABLE partial_ddl (id INT); INSERT INTO table_that_does_not_exist VALUES (1)' };
     await assert.rejects(migrate(db, [...files, failure]), /doesn't exist/);
     assert.equal((await db.query('SELECT status FROM peik_schema_migrations WHERE filename=?', [failure.filename]))[0][0].status, 'failed');

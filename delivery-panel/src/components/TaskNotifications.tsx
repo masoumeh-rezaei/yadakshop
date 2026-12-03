@@ -2,25 +2,29 @@ import { Bell, CheckCheck, Play, Volume2, VolumeX, X } from 'lucide-react';
 import { completionKey, type TaskCompletionNotice } from '../utils/taskCompletion';
 import { formatTaskTimestamp } from '../utils/taskTime';
 
-export function TaskNotifications({ notices, onDismiss, onOpen, onClose, permission, soundEnabled, soundReady, feedback, onEnable, onToggleSound, onTest }: {
+export function TaskNotifications({ notices, onDismiss, onOpen, onClose, permission, soundEnabled, feedback, onEnable, onToggleSound, onTest, background, onDisableBackground }: {
   notices: TaskCompletionNotice[]; onDismiss: (notice: TaskCompletionNotice) => void;
   onOpen: (taskId: number) => void; onClose: () => void;
   permission: NotificationPermission | 'unsupported'; soundEnabled: boolean; soundReady: boolean; feedback: string;
   onEnable: () => Promise<void>; onToggleSound: () => Promise<void>; onTest: () => Promise<void>;
+  background: 'off' | 'connecting' | 'on' | 'unsupported'; onDisableBackground: () => Promise<void>;
 }) {
   return <aside className="task-notifications" aria-label="اعلان وظایف">
     <header><b><Bell size={16} /> اعلان وظایف</b><button type="button" onClick={onClose} aria-label="بستن اعلان‌ها"><X size={17} /></button></header>
     <div className="task-alert-settings">
-      <p>با انجام وظیفه، نام پیک و مقصد همراه هشدار نمایش داده می‌شود؛ تب پنل را باز نگه دارید.</p>
+      <p>{background === 'on' ? 'اعلان با تب بسته فعال است؛ با انجام وظیفه، نام پیک و مقصد در اعلان سیستم نمایش داده می‌شود.' : 'برای دریافت اعلان حتی با تب بسته، اعلان این مرورگر را فعال کنید.'}</p>
       <div className="task-alert-controls">
         <button type="button" className={soundEnabled ? 'enabled' : ''} aria-pressed={soundEnabled}
           aria-label={soundEnabled ? 'بی‌صدا کردن اعلان‌ها' : 'فعال‌سازی صدای اعلان‌ها'} onClick={() => { void onToggleSound(); }}>
           {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}{soundEnabled ? 'صدا روشن' : 'صدا خاموش'}
         </button>
         <button type="button" onClick={() => { void onTest(); }}><Play size={15} /> آزمایش اعلان</button>
-        {(permission === 'default' || (soundEnabled && !soundReady)) && <button type="button" className="enabled" onClick={() => { void onEnable(); }}>فعال‌سازی اعلان و صدا</button>}
+        {background !== 'on' && <button type="button" className="enabled" disabled={background === 'connecting'} onClick={() => { void onEnable(); }}>{background === 'connecting' ? 'در حال اتصال…' : 'فعال‌سازی اعلان و صدا'}</button>}
+        {background === 'on' && <button type="button" onClick={() => { void onDisableBackground(); }}>خاموش‌کردن اعلان با تب بسته</button>}
       </div>
       {permission === 'denied' && <p className="task-alert-help">اعلان دسکتاپ مسدود است؛ در تنظیمات سایت مرورگر، Notifications را روی Allow بگذارید. صدای پنل جداگانه فعال می‌شود.</p>}
+      {background === 'unsupported' && <p className="task-alert-help">این مرورگر اعلان با تب بسته را پشتیبانی نمی‌کند؛ برای هشدار، تب پنل را باز نگه دارید.</p>}
+      {background === 'on' && <p className="task-alert-help">صدای اعلانِ تب بسته را سیستم‌عامل پخش می‌کند؛ اعلان مرورگر باید در تنظیمات سیستم هم مجاز باشد.</p>}
       {feedback && <p className="task-alert-feedback" role="status">{feedback}</p>}
     </div>
     {!notices.length && <p className="task-notifications-empty">انجام‌شدن وظایف پیک‌ها در اینجا نمایش داده می‌شود.</p>}

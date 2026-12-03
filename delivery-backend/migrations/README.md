@@ -38,3 +38,8 @@ Courier task assignments require `002_create_driver_tasks.sql`. The runner also
 supports one exact filename for targeted recovery. See [TASKS.md](../TASKS.md) for
 data semantics, tests and mobile rollout. Required schema belongs here; optional
 history index maintenance remains separate.
+
+`005_create_admin_web_push.sql` adds the administrator browser subscriptions,
+transactional completion outbox and persistent server-side VAPID keys. It does
+not alter task/user/place records. See [WEB_PUSH.md](../WEB_PUSH.md) for opt-in,
+key retention, delivery semantics and browser limitations.

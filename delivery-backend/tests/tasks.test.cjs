@@ -9,6 +9,7 @@ require('../dist/realtime.js').emitTasksChanged = change => events.push(change);
 const completionEvents = [];
 require('../dist/realtime.js').emitTaskCompleted = task => completionEvents.push({ ...task });
 require('../dist/services/push.service.js').wakePushWorker = async () => {};
+require('../dist/services/web-push.service.js').wakeWebPushWorker = async () => {};
 const users = new Map([
   [1, { id: 1, role: 'ADMIN', is_active: 1, phone: '09120000001', full_name: 'Admin' }],
   [2, { id: 2, role: 'DRIVER', is_active: 1, phone: '09120000002', full_name: 'Driver 2' }],
@@ -19,6 +20,8 @@ const places = new Map([[10, { id: 10, name: 'First place', latitude: 35.68, lon
 let tasks = new Map();
 let pushJobs = new Set();
 let failEnqueue = false;
+let webJobs = new Set();
+let failWebEnqueue = false;
 let nextId = 1;
 let releases = 0;
 let rollbacks = 0;
@@ -44,14 +47,21 @@ pool.query = async (sql) => { checkTable(sql); return [[]]; };
 pool.getConnection = async () => {
   let working;
   let workingPushJobs;
+  let workingWebJobs;
   return {
-    beginTransaction: async () => { working = new Map([...tasks].map(([id, task]) => [id, { ...task }])); workingPushJobs = new Set(pushJobs); },
-    commit: async () => { tasks = working; pushJobs = workingPushJobs; },
+    beginTransaction: async () => { working = new Map([...tasks].map(([id, task]) => [id, { ...task }])); workingPushJobs = new Set(pushJobs); workingWebJobs = new Set(webJobs); },
+    commit: async () => { tasks = working; pushJobs = workingPushJobs; webJobs = workingWebJobs; },
     rollback: async () => { rollbacks += 1; },
     release: () => { releases += 1; },
     execute: async (rawSql, params) => {
       const sql = rawSql.replace(/\s+/g, ' ').trim();
       checkTable(sql);
+      if (sql.startsWith('INSERT IGNORE INTO web_push_jobs')) {
+        if (failWebEnqueue) throw new Error('Simulated web outbox failure');
+        workingWebJobs.add(params[0]);
+        assert.equal(JSON.parse(params[1]).revision, 2);
+        return [{ affectedRows: 1 }];
+      }
       if (sql.startsWith('INSERT IGNORE INTO task_push_jobs')) {
         if (failEnqueue) throw new Error('Simulated outbox failure');
         workingPushJobs.add(`${params[0]}:${params[1]}`);
@@ -174,6 +184,7 @@ test('a driver cannot complete another driver task or supply an invalid revision
 });
 test('completion is idempotent and completed tasks remain visible on both clients', async () => {
   const before = completionEvents.length;
+  const jobsBefore = webJobs.size;
   const task = [...tasks.values()].find(item => item.driverId === 2);
   const result = await request(`/${task.id}/complete`, 2, 'PATCH', { revision: 1 });
   assert.equal(result.status, 200);
@@ -183,10 +194,25 @@ test('completion is idempotent and completed tasks remain visible on both client
   assert.equal(repeated.body.data.revision, 2);
   assert.equal(repeated.body.data.completedAt, result.body.data.completedAt);
   assert.equal(completionEvents.length, before + 1);
+  assert.equal(webJobs.size, jobsBefore + 1);
   assert.equal(completionEvents.at(-1).id, task.id);
   assert.equal(tasks.get(task.id).status, 'completed');
   assert.equal((await request('/mine', 2)).body.data[0].status, 'completed');
   assert.equal((await request('/mine', 2)).body.data[0].description, result.body.data.description);
+});
+
+test('a failed completion outbox rolls the task back and emits no completion event', async () => {
+  const task = [...tasks.values()].find(item => item.driverId === 3);
+  const before = completionEvents.length;
+  const jobs = webJobs.size;
+  failWebEnqueue = true;
+  const log = console.error; console.error = () => {};
+  try {
+    assert.equal((await request(`/${task.id}/complete`, 3, 'PATCH', { revision: task.revision })).status, 500);
+    assert.equal(tasks.get(task.id).status, 'pending');
+    assert.equal(webJobs.size, jobs);
+    assert.equal(completionEvents.length, before);
+  } finally { failWebEnqueue = false; console.error = log; }
 });
 test('reassignment increments revision and a stale phone cannot complete the new task', async () => {
   const result = await assign(2, 10);

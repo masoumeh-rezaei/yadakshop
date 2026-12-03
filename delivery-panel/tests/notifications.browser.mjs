@@ -66,7 +66,7 @@ await context.route('**/api/**', async route => {
   else if (path === '/api/places') data = [];
   else if (path === '/api/locations/latest') data = [{ id: 1, userId: 2, phone: users[1].phone, fullName: users[1].fullName, latitude: 35.68, longitude: 51.38, accuracy: 5, recordedAt: timestamp }];
   else if (path.endsWith('/history/days') || path.endsWith('/history')) data = [];
-  else if (path === '/api/tasks/capabilities') { await route.fulfill({ status: 404, json: { success: false } }); return; }
+  else if (path === '/api/tasks/capabilities' || path === '/api/web-push/config') { await route.fulfill({ status: 404, json: { success: false } }); return; }
   else if (path === '/api/tasks') { data = tasks; taskReads++; if (route.request().frame().page() === slowPage) await new Promise(resolve => setTimeout(resolve, 6500)); }
   else throw new Error(`Unexpected API request: ${path}`);
   await route.fulfill({ json: { success: true, data } }).catch(() => {});
