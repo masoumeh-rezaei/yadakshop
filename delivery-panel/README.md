@@ -25,7 +25,22 @@ Deployment and automatic backed-up migrations are documented in [`ops/peik-deplo
 
 Click a courier on the map or in the list to open the history panel above the map. It shows up to ten latest days containing location records, including days older than ten calendar days when there are gaps. Dates use the Persian calendar and Tehran time.
 
-The map initially shows the rolling last 24 hours. Selecting a day opens a two-handle slider from noon to midnight; moving a handle or choosing “نمایش این بازه” applies that day's range. Each day is fetched once on selection and range changes filter locally. “۲۴ ساعت گذشته” restores the rolling default. The existing route simplification and chronological light-to-dark blue colors are retained.
+The map initially shows the rolling last 24 hours. Selecting a day immediately
+shows that complete Tehran day. Drag either circular handle to resize the start
+or end, keeping a minimum one-minute interval. Drag the line anywhere away from
+the handles to move the entire selected interval without changing its duration;
+the pair stops at 00:00/24:00. Pressing the line does not jump an endpoint, and
+moving back from a boundary uses the gesture's original range to avoid drift.
+Pointer capture keeps mouse/touch drags working outside the track. Range changes
+preview locally; releasing commits once for the map camera. A day change or
+loading/error transition cancels the gesture. Each day is fetched once, and
+“۲۴ ساعت گذشته” restores the rolling default.
+
+Both handles retain native keyboard/accessibility controls. Focusing the track
+itself moves the entire range with arrow keys (one minute, or ten with Shift),
+Page Up/Down (one hour), and Home/End (day boundaries). Keyboard edits settle
+after release. The existing route simplification and chronological light-to-dark
+blue colors are retained.
 
 Deploy the matching backend endpoints. The history feature uses the existing database schema and requires no new migration. For large location histories, review the [optional index maintenance procedure](../delivery-backend/maintenance/README.md). Timeline layout and native range-input styles are scoped in `styles.css`.
 
@@ -34,6 +49,13 @@ Regression checks (Node.js 22.18+):
 ```sh
 node --test tests/historyTime.test.mjs
 ```
+
+Optional mouse/touch browser regression (after installing Playwright and its
+Chromium as described below): `node tests/historyRange.browser.mjs`. It renders
+the real timeline/CSS with local fixture data and checks range movement,
+boundaries, resizing, keyboard gestures, release-only commits and cleanup on
+day changes/loading/capture loss. It makes no authenticated API requests.
+`CHROME_PATH` selects an installed Chrome when needed.
 
 Backend routing and authorization checks use an isolated database stub. From `delivery-backend`, run `npm run build` followed by `node --test tests/location-history.test.cjs`.
 
