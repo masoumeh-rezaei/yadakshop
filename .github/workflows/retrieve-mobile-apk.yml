@@ -1,0 +1,50 @@
+name: Retrieve completed Expo APK archive
+
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_url:
+        description: Public Expo artifact URL from a completed Android build
+        required: true
+        type: string
+      version_code:
+        description: Android version code of the completed build
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  retrieve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      ARTIFACT_URL: ${{ inputs.artifact_url }}
+      VERSION_CODE: ${{ inputs.version_code }}
+    steps:
+      - name: Validate public Expo artifact input
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, re
+          if not re.fullmatch(r'https://expo\.dev/artifacts/eas/[A-Za-z0-9_-]+\.tar\.gz', os.environ['ARTIFACT_URL']):
+              raise SystemExit('Expected a public Expo Android archive URL without query parameters')
+          if not re.fullmatch(r'[1-9][0-9]{0,7}', os.environ['VERSION_CODE']):
+              raise SystemExit('Invalid Android version code')
+          PY
+      - name: Retrieve completed build
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --connect-timeout 20 --max-time 180 --retry 2 --max-filesize 524288000 \
+            --output "$RUNNER_TEMP/expo-android-build.tar.gz" "$ARTIFACT_URL"
+          tar -tzf "$RUNNER_TEMP/expo-android-build.tar.gz" >/dev/null
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: delivery-app-v${{ inputs.version_code }}-task-card-map
+          path: ${{ runner.temp }}/expo-android-build.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
