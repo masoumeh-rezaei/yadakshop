@@ -27,6 +27,16 @@ export const api = {
     method: 'POST', body: JSON.stringify({ phone, password }),
   }),
   me: (token: string) => request<User>('/api/auth/me', {}, token),
+  webPushConfig: (token: string) => request<{ publicKey: string }>('/api/web-push/config', { signal: AbortSignal.timeout(10_000) }, token),
+  subscribeWebPush: (token: string, subscription: PushSubscriptionJSON) => request<null>('/api/web-push/subscription', {
+    method: 'POST', body: JSON.stringify({ subscription }), signal: AbortSignal.timeout(10_000),
+  }, token),
+  unsubscribeWebPush: (token: string, endpoint: string) => request<null>('/api/web-push/subscription', {
+    method: 'DELETE', body: JSON.stringify({ endpoint }), signal: AbortSignal.timeout(5000),
+  }, token),
+  testWebPush: (token: string, endpoint: string) => request<{ queued: boolean; delaySeconds: number }>('/api/web-push/test', {
+    method: 'POST', body: JSON.stringify({ endpoint }), signal: AbortSignal.timeout(10_000),
+  }, token),
   users: (token: string) => request<User[]>('/api/users', {}, token),
   tasks: (token: string, signal?: AbortSignal) => request<DriverTask[]>('/api/tasks', { signal }, token),
   taskCapabilities: async (token: string, signal?: AbortSignal) => {

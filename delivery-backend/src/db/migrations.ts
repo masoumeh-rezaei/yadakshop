@@ -39,12 +39,12 @@ async function legacyBaseline(db: Connection, filename: string): Promise<boolean
   const spec = definitions[filename];
   if (!spec || !(await tableExists(db, spec.table))) return false;
   const [columns] = await db.query<RowDataPacket[]>(
-    'SELECT column_name FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=?', [spec.table]);
+    'SELECT column_name AS columnName FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=?', [spec.table]);
   const [indexes] = await db.query<RowDataPacket[]>(
-    'SELECT index_name, column_name, seq_in_index FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name=? AND non_unique=0 ORDER BY index_name, seq_in_index', [spec.table]);
+    'SELECT index_name AS indexName, column_name AS columnName FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name=? AND non_unique=0 ORDER BY index_name, seq_in_index', [spec.table]);
   const unique = new Map<string, string[]>();
-  for (const row of indexes) unique.set(row.index_name, [...(unique.get(row.index_name) ?? []), row.column_name]);
-  if (spec.columns.some(name => !columns.some(row => row.column_name === name))
+  for (const row of indexes) unique.set(row.indexName, [...(unique.get(row.indexName) ?? []), row.columnName]);
+  if (spec.columns.some(name => !columns.some(row => row.columnName === name))
       || ![...unique.values()].some(names => names.join(',') === spec.unique.join(','))) {
     throw new Error(`Existing ${spec.table} schema cannot be baselined automatically.`);
   }

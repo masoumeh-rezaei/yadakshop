@@ -21,13 +21,14 @@ export function TasksPage(props: Props) {
   const [filter, setFilter] = useState<'all' | 'pending' | 'completed'>(props.focusedTaskId ? 'completed' : 'pending');
   const [now, setNow] = useState(Date.now());
   const scrolled = useRef('');
+  const focusedStatus = props.tasks.find(task => task.id === props.focusedTaskId)?.status;
   useEffect(() => {
     const update = () => { if (!document.hidden) setNow(Date.now()); };
     const timer = window.setInterval(update, 30_000);
     document.addEventListener('visibilitychange', update);
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', update); };
   }, []);
-  useEffect(() => { if (props.focusedTaskId) { setFilter('completed'); setSearch(''); } }, [props.focusedTaskId, props.focusRequest]);
+  useEffect(() => { if (props.focusedTaskId) { setFilter(focusedStatus === 'pending' ? 'all' : 'completed'); setSearch(''); } }, [props.focusedTaskId, props.focusRequest, focusedStatus]);
   useEffect(() => {
     if (!props.focusedTaskId) return;
     const key = `${props.focusedTaskId}:${props.focusRequest}`;

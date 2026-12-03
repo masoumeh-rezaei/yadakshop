@@ -2,6 +2,7 @@ import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import pool from '../config/database.js';
 import { queueAssignmentPush } from './push.service.js';
 import { emitTaskCompleted } from '../realtime.js';
+import { queueWebCompletion, wakeWebPushWorker } from './web-push.service.js';
 
 export interface TaskRow extends RowDataPacket {
   id: number;
@@ -122,8 +123,9 @@ export async function completeTask(id: number, revision: number, actor: { id: nu
        WHERE id = ? AND status = 'pending'`, [id],
     );
     const updated = await readTask(connection, task.driverId, task.placeId);
+    if (task.status === 'pending' && updated) await queueWebCompletion(connection, updated);
     await connection.commit();
-    if (task.status === 'pending' && updated) emitTaskCompleted(updated);
+    if (task.status === 'pending' && updated) { emitTaskCompleted(updated); void wakeWebPushWorker(); }
     return updated!;
   } catch (error) {
     await connection.rollback();

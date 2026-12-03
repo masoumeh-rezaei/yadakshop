@@ -61,7 +61,17 @@ export function Dashboard() {
     history.close(); setView('tasks');
     setCompletedTaskFocus(current => ({ id, request: (current?.request || 0) + 1 }));
   }, [history.close]);
-  const notifications = useTaskNotifications(taskState.tasks, !taskState.loading && !taskState.error, admin?.id, openCompletedTask);
+  const notifications = useTaskNotifications(taskState.tasks, !taskState.loading && !taskState.error, admin?.id, openCompletedTask, token);
+  useEffect(() => {
+    if (taskState.loading || taskState.error) return;
+    const url = new URL(window.location.href);
+    const raw = url.searchParams.get('completedTask');
+    if (!raw) return;
+    const id = Number(raw);
+    if (/^[1-9]\d*$/.test(raw) && Number.isSafeInteger(id)) openCompletedTask(id);
+    url.searchParams.delete('completedTask');
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+  }, [taskState.loading, taskState.error, openCompletedTask]);
   const [taskDialog, setTaskDialog] = useState<TaskAssignmentSelection | null>(null);
   const [places, setPlaces] = useState<SavedPlace[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -482,13 +492,13 @@ export function Dashboard() {
           </div>
           <div className="topbar-actions">
           <button type="button" className={`task-notifications-toggle ${notifications.notices.length ? 'has-notices' : ''}`}
-            aria-label={notifications.permission === 'default' || (notifications.soundEnabled && !notifications.soundReady) ? 'فعال‌سازی اعلان و صدای وظایف' : 'اعلان وظایف'} aria-expanded={notifications.inboxOpen}
+            aria-label={notifications.background !== 'on' && (notifications.permission === 'default' || (notifications.soundEnabled && !notifications.soundReady)) ? 'فعال‌سازی اعلان و صدای وظایف' : 'اعلان وظایف'} aria-expanded={notifications.inboxOpen}
             title={notifications.permission === 'denied' ? 'برای اعلان سیستم، دسترسی اعلان این سایت را در تنظیمات مرورگر فعال کنید.'
               : notifications.permission === 'unsupported' ? 'اعلان‌ها داخل پنل نمایش داده می‌شوند.' : 'اعلان انجام وظایف روی سیستم'}
             onClick={() => {
-              if (notifications.permission === 'default' || (notifications.soundEnabled && !notifications.soundReady)) void notifications.enableDesktop();
+              if (notifications.background !== 'on' && (notifications.permission === 'default' || (notifications.soundEnabled && !notifications.soundReady))) void notifications.enableDesktop();
               else notifications.setInboxOpen(value => !value);
-            }}><Bell size={17} /><span>{notifications.permission === 'default' || (notifications.soundEnabled && !notifications.soundReady) ? 'فعال‌سازی اعلان و صدا' : 'اعلان‌ها'}</span>{notifications.notices.length > 0 && <b>{notifications.notices.length.toLocaleString('fa-IR')}</b>}</button>
+            }}><Bell size={17} /><span>{notifications.background !== 'on' && (notifications.permission === 'default' || (notifications.soundEnabled && !notifications.soundReady)) ? 'فعال‌سازی اعلان و صدا' : 'اعلان‌ها'}</span>{notifications.notices.length > 0 && <b>{notifications.notices.length.toLocaleString('fa-IR')}</b>}</button>
           <div
             className={`connection-badge flex items-center gap-[8px] p-[9px_12px] text-[#b54708] [background:#fff4e5] [border:1px_solid_#fed7aa] rounded-[9px] text-[11px] [&.connected]:text-[#08785f] [&.connected]:[background:#eafaf5] [&.connected]:[border-color:#b9eedc] [@media(max-width:640px)]:[&&]:p-[8px] [@media(max-width:640px)]:[&&]:[&_svg]:hidden ${connection}`}
           >
@@ -733,6 +743,7 @@ export function Dashboard() {
       </main>
       {notifications.inboxOpen && <TaskNotifications notices={notifications.notices} onDismiss={notifications.dismiss}
         permission={notifications.permission} soundEnabled={notifications.soundEnabled} soundReady={notifications.soundReady}
+        background={notifications.background} onDisableBackground={notifications.disableBackground}
         feedback={notifications.feedback} onEnable={notifications.enableDesktop} onToggleSound={notifications.toggleSound} onTest={notifications.testAlert}
         onOpen={id => { openCompletedTask(id); notifications.setInboxOpen(false); }} onClose={() => notifications.setInboxOpen(false)} />}
       {taskDialog && <TaskAssignmentDialog

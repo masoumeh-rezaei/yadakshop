@@ -101,8 +101,7 @@ entry points and all assets; no schema change is needed for this panel release.
 Current task controls require confirmation before assignment/cancellation and
 keep completion available only in the courier app. Cards show exact Tehran
 assignment/completion timestamps and elapsed time. The notification inbox works
-across panel views; optional desktop notifications need browser permission and
-an open panel tab.
+across panel views. Desktop notifications need browser permission.
 
 To enable audible completion alerts, click **فعال‌سازی اعلان و صدا** once and
 allow browser notifications. The inbox offers a local test chime/desktop alert
@@ -121,8 +120,39 @@ Connected panels reconcile every 20 seconds and disconnected panels every five
 seconds, including in background tabs. Socket events refresh immediately and
 slow reads are coalesced rather than repeatedly aborted. The legacy production
 backend's `tasks:changed` event is supported without a database migration.
-The tab must remain open, and browser/OS mute or Do Not Disturb can suppress
-audible or system alerts. No closed-browser web push is added by this feature.
+Without background push enabled, the tab must remain open. Browser/OS mute or
+Do Not Disturb can suppress audible or system alerts.
+
+### Notifications with every panel tab closed
+
+The same activation button now subscribes this browser for Web Push. Once the
+inbox says **اعلان با تب بسته فعال است**, the administrator can close all panel
+tabs. Completion is queued transactionally on the server and delivered to
+`/web-push-sw.js`; no page polling, page cache, JWT in the worker, Firebase web
+project or native APK update is needed. Publish the entire Vite output, including
+that root-level JavaScript file. HTTPS (or localhost in development) is required.
+
+**آزمایش اعلان** queues an authenticated server-side test after five seconds so
+the tab can be closed first. Queued/accepted status does not establish physical
+receipt. The worker and open tabs share the task/revision delivery ledger;
+background mode uses the OS notification sound rather than a second page chime.
+Clicking a notification opens its task, with login first if the session expired.
+If the pair has since been assigned again, its current task is shown.
+
+The opt-in persists per browser profile, for one administrator at a time.
+Explicit logout, the background-disable button, or an authenticated account
+switch clears local ownership and unsubscribes; already queued messages for the
+old owner are suppressed. Closing a tab preserves the subscription. Chrome/
+Firefox/Edge must be able to run their background push service; a fully stopped
+browser, sleeping/offline computer or blocked OS notifications can delay or
+prevent display. Sound/persistence are controlled by the OS.
+
+Migration `005_create_admin_web_push.sql` creates subscriptions, a bounded-retention
+outbox and the server's stable VAPID key pair. The private key is generated once,
+stored only in the backend database and must be included in protected database
+backups; it is never returned to the browser or committed. Preserve it across
+deployments. Deleting/rotating it requires browsers to subscribe again. See
+[`WEB_PUSH.md`](../delivery-backend/WEB_PUSH.md) for operations and checks.
 
 The browser regression uses real Web Audio and IndexedDB with mocked desktop
 notifications/API data, so it never reads or modifies live task records. To run
@@ -138,13 +168,18 @@ node tests/notifications.browser.mjs
 `CHROME_PATH` can select an installed Chrome instead. The check covers hidden
 tabs, concurrent deliveries, duplicate events, denied permissions, mute/reload,
 notification navigation, disconnected polling and 6.5-second responses.
+`node tests/web-push.browser.mjs` additionally tests a real Service Worker,
+IndexedDB ownership, duplicate push/socket events, all panel tabs closed, mute,
+task navigation, disable and logout. External provider subscription is mocked;
+the native showNotification call is exercised, while physical OS presentation
+and user-gesture window opening require a manual check.
 
 `/api/tasks/capabilities` advertises instruction support. While an older backend
 is deployed, its 404 response disables the description field, keeping blank
 assignment/cancellation available without silently dropping written instructions.
 After the backend upgrade, the next refresh enables the field automatically.
-The production release currently retains the last successful backend through
-`.github/peik-release.json`; see the deployment guide before removing this pin.
+The backend release selection is controlled by `.github/peik-release.json`;
+`backendRef: null` deploys the current backend with the panel.
 
 Assignment popups close on a pointer press anywhere outside their content,
 including outside the map. Controls inside the popup remain interactive; the

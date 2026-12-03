@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from './api';
 import type { User } from './types';
+import { disableBrowserPush } from './services/browserPush';
 
 const TOKEN_KEY = 'delivery_admin_token';
 
@@ -20,6 +21,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const logout = () => {
+    void disableBrowserPush(token, user?.id).catch(() => {});
     sessionStorage.removeItem(TOKEN_KEY);
     setToken(null);
     setUser(null);
